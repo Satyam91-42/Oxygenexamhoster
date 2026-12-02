@@ -2372,16 +2372,21 @@
           } catch (e) {}
           checking = false;
         }, 1200);
-      } catch (err) {
-        fallback.classList.remove('hidden');
-        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-bold';
-        pillText.textContent = 'CAM GUARD';
-        statusLabel.textContent = 'Fallback Guard Active';
-        faceBadge.textContent = 'No Camera';
-        if (state.activeExam) {
-          state.activeExam.cameraStatus = 'Fallback Mode (Camera Restricted)';
-          state.activeExam.securityLog.push({ time: new Date().toLocaleTimeString(), event: 'Webcam permission unavailable — Environment Shield fallback engaged.' });
-        }
+     } catch (err) {
+        // Camera permission is COMPULSORY — abort exam & return student to Dashboard
+        if (state.timerInterval) clearInterval(state.timerInterval);
+        detachProctoringListeners();
+        closeTabLockChannel();
+        exitBrowserFullscreen();
+        state.activeExam = null;
+        switchView('dashboard');
+        showToast('Camera permission is compulsory! Allow webcam access to take the exam.', 'danger');
+        showConfirmModal({
+          title: 'Camera Permission Required',
+          body: 'You cannot take this protected exam without allowing camera access. Please click the camera icon in your browser address bar, select Allow, and start the exam again.',
+          okText: 'Got It',
+          hideCancel: true
+        });
       }
     }
 
