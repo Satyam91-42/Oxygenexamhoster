@@ -249,7 +249,7 @@
 
     <!-- Auth Footer -->
     <div class="max-w-6xl w-full mx-auto text-center text-[11px] text-slate-400 dark:text-slate-500 relative z-10">
-      OxygenExam OS • Privacy-Safe Browser Proctoring (Camera frames are analyzed locally and never uploaded).
+     OxygenExam OS • Built &amp; Authorized by <strong class="text-slate-600 dark:text-slate-300">Satyam Kumar Jha</strong> • Live AI Camera &amp; Code Proctoring
     </div>
   </section>
 
@@ -2924,9 +2924,19 @@
           </div>
         </div>
 
-        <div class="flex items-center justify-between pt-2 text-[11px] font-mono text-slate-400">
-          <span>Verification ID: <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(certId)}</strong></span>
-          <span>${record.correctCount}/${record.totalQuestions} Correct</span>
+      <div class="flex flex-wrap items-end justify-between gap-4 pt-4 border-t border-slate-100 dark:border-white/10">
+          <div class="text-[11px] font-mono text-slate-400 space-y-0.5">
+            <div>Verification ID: <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(certId)}</strong></div>
+            <div>Score: <strong class="text-slate-700 dark:text-slate-200">${record.correctCount}/${record.totalQuestions} Correct</strong></div>
+          </div>
+          <div class="text-right">
+            <svg viewBox="0 0 180 42" class="w-36 h-9 ml-auto text-slate-800 dark:text-slate-100" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 31C18 14 27 8 31 15C35 22 21 31 35 29C45 27 49 17 55 23C60 28 66 15 72 22C77 28 84 18 91 22C98 26 105 11 112 20C118 28 127 17 137 21C146 25 156 18 168 20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M18 36C56 34 118 33 162 35" stroke="#EB0028" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <div class="text-[11px] font-bold text-slate-900 dark:text-white leading-tight">Satyam Kumar Jha</div>
+            <div class="text-[10px] font-medium text-slate-400">Exam Controller &amp; Founder • OxygenExam OS</div>
+          </div>
         </div>
       `;
 
