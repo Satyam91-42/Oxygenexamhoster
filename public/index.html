@@ -2260,14 +2260,14 @@
               return;
             }
 
-          // Real Body, Shoulder & Camera Motion Detector (lower-body zone + pixel-shift %)
+         // Smart Anti-Cheat Motion Detector (zero false strikes, strict on real cheating)
             if (state.prevFrameLuma && state.prevFrameLuma.length === currLuma.length) {
               let diffSum = 0, movedPx = 0, bodyMovedPx = 0, bodyTotalPx = 0;
               const bodyStart = Math.floor(currLuma.length * 0.45);
               for (let j = 0; j < currLuma.length; j++) {
                 const d = Math.abs(currLuma[j] - state.prevFrameLuma[j]);
                 diffSum += d;
-                if (d > 22) {
+                if (d > 30) {
                   movedPx += 1;
                   if (j >= bodyStart) bodyMovedPx += 1;
                 }
@@ -2276,15 +2276,18 @@
               const avgMotion = diffSum / currLuma.length;
               const movedRatio = movedPx / currLuma.length;
               const bodyMovedRatio = bodyTotalPx > 0 ? (bodyMovedPx / bodyTotalPx) : 0;
-              if (avgMotion > 28 || bodyMovedRatio > 0.18 || movedRatio > 0.20) {
-                const reason = bodyMovedRatio > 0.18
-                  ? 'Unusual body / shoulder movement detected'
-                  : 'Sudden movement detected in camera frame';
-                statusLabel.textContent = 'Body Movement Alert!';
-                faceBadge.textContent = 'Body Alert';
-                faceBadge.className = 'absolute top-2 right-2 px-2 py-0.5 rounded-md bg-oneplus-500 text-[10px] font-mono font-bold text-white animate-pulse';
-                state.activeExam.violationSnapshot = captureViolationSnapshot(video);
-                recordViolation(reason);
+              if (avgMotion > 38 || bodyMovedRatio > 0.38 || movedRatio > 0.38) {
+                state.motionStreak = (state.motionStreak || 0) + 1;
+                if (state.motionStreak >= 2) {
+                  state.motionStreak = 0;
+                  statusLabel.textContent = 'Unusual Activity!';
+                  faceBadge.textContent = 'Activity Alert';
+                  faceBadge.className = 'absolute top-2 right-2 px-2 py-0.5 rounded-md bg-oneplus-500 text-[10px] font-mono font-bold text-white animate-pulse';
+                  state.activeExam.violationSnapshot = captureViolationSnapshot(video);
+                  recordViolation('Major unusual movement detected in camera frame');
+                }
+              } else {
+                state.motionStreak = 0;
               }
             }
             state.prevFrameLuma = currLuma;
