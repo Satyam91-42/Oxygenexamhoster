@@ -38,16 +38,16 @@ const storage = multer.diskStorage({
 const uploadVideo = multer({ storage, limits: { fileSize: 50 * 1024 * 1024 } });
 
 const DEFAULT_STUDENTS = [
-  { id: 'STU-101', name: 'Student 01 (Batch A)', rollId: 'STU-101', password: 'Oxy@101', domain: PORTAL_DOMAIN, active: true },
-  { id: 'STU-102', name: 'Student 02 (Batch A)', rollId: 'STU-102', password: 'Oxy@102', domain: PORTAL_DOMAIN, active: true },
-  { id: 'STU-103', name: 'Student 03 (Batch A)', rollId: 'STU-103', password: 'Oxy@103', domain: PORTAL_DOMAIN, active: true },
-  { id: 'STU-104', name: 'Student 04 (Batch A)', rollId: 'STU-104', password: 'Oxy@104', domain: PORTAL_DOMAIN, active: true },
-  { id: 'STU-105', name: 'Student 05 (Batch A)', rollId: 'STU-105', password: 'Oxy@105', domain: PORTAL_DOMAIN, active: true },
-  { id: 'STU-106', name: 'Student 06 (Batch B)', rollId: 'STU-106', password: 'Oxy@106', domain: PORTAL_DOMAIN, active: true },
-  { id: 'STU-107', name: 'Student 07 (Batch B)', rollId: 'STU-107', password: 'Oxy@107', domain: PORTAL_DOMAIN, active: true },
-  { id: 'STU-108', name: 'Student 08 (Batch B)', rollId: 'STU-108', password: 'Oxy@108', domain: PORTAL_DOMAIN, active: true },
-  { id: 'STU-109', name: 'Student 09 (Batch B)', rollId: 'STU-109', password: 'Oxy@109', domain: PORTAL_DOMAIN, active: true },
-  { id: 'STU-110', name: 'Student 10 (Batch B)', rollId: 'STU-110', password: 'Oxy@110', domain: PORTAL_DOMAIN, active: true }
+  { id: 'STU-101', email: 'stu-101', name: 'Student 01 (Batch A)', rollId: 'STU-101', password: 'Oxy@101', domain: PORTAL_DOMAIN, active: true },
+  { id: 'STU-102', email: 'stu-102', name: 'Student 02 (Batch A)', rollId: 'STU-102', password: 'Oxy@102', domain: PORTAL_DOMAIN, active: true },
+  { id: 'STU-103', email: 'stu-103', name: 'Student 03 (Batch A)', rollId: 'STU-103', password: 'Oxy@103', domain: PORTAL_DOMAIN, active: true },
+  { id: 'STU-104', email: 'stu-104', name: 'Student 04 (Batch A)', rollId: 'STU-104', password: 'Oxy@104', domain: PORTAL_DOMAIN, active: true },
+  { id: 'STU-105', email: 'stu-105', name: 'Student 05 (Batch A)', rollId: 'STU-105', password: 'Oxy@105', domain: PORTAL_DOMAIN, active: true },
+  { id: 'STU-106', email: 'stu-106', name: 'Student 06 (Batch B)', rollId: 'STU-106', password: 'Oxy@106', domain: PORTAL_DOMAIN, active: true },
+  { id: 'STU-107', email: 'stu-107', name: 'Student 07 (Batch B)', rollId: 'STU-107', password: 'Oxy@107', domain: PORTAL_DOMAIN, active: true },
+  { id: 'STU-108', email: 'stu-108', name: 'Student 08 (Batch B)', rollId: 'STU-108', password: 'Oxy@108', domain: PORTAL_DOMAIN, active: true },
+  { id: 'STU-109', email: 'stu-109', name: 'Student 09 (Batch B)', rollId: 'STU-109', password: 'Oxy@109', domain: PORTAL_DOMAIN, active: true },
+  { id: 'STU-110', email: 'stu-110', name: 'Student 10 (Batch B)', rollId: 'STU-110', password: 'Oxy@110', domain: PORTAL_DOMAIN, active: true }
 ];
 
 const CODING_PROBLEMS = [
@@ -108,7 +108,7 @@ function ensureDb() {
       students: DEFAULT_STUDENTS,
       audits: [],
       customQuestions: { cpp: [], java: [], python: [] },
-      policy: { pin: '2026', maxStrikes: 3, requireCamera: true }
+      policy: { pin: '2026', maxStrikes: 3, requireCamera: true, scheduleStart: '', scheduleEnd: '' }
     };
     fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2));
   }
@@ -411,6 +411,59 @@ app.post('/api/admin/questions', requireAuth('admin'), (req, res) => {
   db.customQuestions[track].unshift({ id: `custom_${Date.now()}`, ...questionObj });
   writeDb(db);
   res.json({ ok: true });
+});
+
+// Bulk Question Import (CSV / JSON array)
+app.post('/api/admin/questions/bulk', requireAuth('admin'), (req, res) => {
+  const { items } = req.body || {};
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'Provide a non-empty list of questions.' });
+  }
+  const db = readDb();
+  let added = 0;
+  items.forEach((it, idx) => {
+    const t = String(it.track || 'cpp').toLowerCase();
+    if (!db.customQuestions[t]) return;
+    if (!it.question || !Array.isArray(it.options) || it.options.length < 4) return;
+    db.customQuestions[t].unshift({
+      id: `bulk_${Date.now()}_${idx}`,
+      topic: String(it.topic || 'General').trim(),
+      difficulty: ['Easy', 'Medium', 'Hard'].includes(it.difficulty) ? it.difficulty : 'Medium',
+      question: String(it.question).trim(),
+      code: it.code ? String(it.code) : null,
+      options: it.options.slice(0, 4).map((o) => String(o).trim()),
+      correct: Math.min(3, Math.max(0, parseInt(it.correct, 10) || 0)),
+      explanation: String(it.explanation || 'Verified by Admin.').trim()
+    });
+    added += 1;
+  });
+  writeDb(db);
+  res.json({ ok: true, added });
+});
+
+// Batch Leaderboard (top score per student across all attempts)
+app.get('/api/leaderboard', requireAuth(), (req, res) => {
+  const db = readDb();
+  const bestByStudent = {};
+  db.audits.forEach((a) => {
+    const key = a.rollId || a.candidateName;
+    if (!bestByStudent[key] || a.percentage > bestByStudent[key].percentage ||
+        (a.percentage === bestByStudent[key].percentage && a.timeTakenSec < bestByStudent[key].timeTakenSec)) {
+      bestByStudent[key] = {
+        name: a.candidateName,
+        rollId: a.rollId || 'ID',
+        trackId: a.trackId,
+        percentage: a.percentage,
+        timeTakenSec: a.timeTakenSec,
+        violations: a.violations || 0,
+        timestamp: a.timestamp
+      };
+    }
+  });
+  const ranked = Object.values(bestByStudent)
+    .sort((a, b) => (b.percentage - a.percentage) || (a.timeTakenSec - b.timeTakenSec))
+    .slice(0, 10);
+  res.json({ ok: true, leaderboard: ranked });
 });
 
 app.listen(PORT, () => {
