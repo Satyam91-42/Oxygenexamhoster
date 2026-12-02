@@ -265,7 +265,7 @@
             <div class="text-left leading-tight">
               <div class="font-bold text-[15px] tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5">
                 OxygenExam
-                <span id="nav-role-badge" class="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-oneplus-500/10 text-oneplus-500">STUDENT</span>
+              <span id="nav-role-badge" class="hidden sm:inline-block text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-oneplus-500/10 text-oneplus-500">STUDENT</span>
               </div>
               <div id="nav-domain-label" class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate max-w-[140px] sm:max-w-[190px]">lpu.oxygenexam.io</div>
             </div>
@@ -1538,7 +1538,7 @@
       // Student Portal Auth (Fixed Authorized IDs + Admin-created IDs)
       const students = safeGetStorage(STORAGE_KEYS.users, DEFAULT_STUDENTS);
       const match = students.find((s) =>
-        s.id.toLowerCase() === email || s.email.toLowerCase() === email || s.rollId.toLowerCase() === email
+     (s.id || "").toLowerCase() === email || (s.email || "").toLowerCase() === email || (s.rollId || "").toLowerCase() === email
       );
       if (!match || match.password !== password) {
         errEl.textContent = 'Invalid Student User ID or Password. Contact your Exam Admin.';
