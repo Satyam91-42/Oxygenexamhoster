@@ -4028,8 +4028,10 @@
               const domain = document.getElementById('auth-domain-input').value.trim();
               try {
                 const res = await entApi('/api/auth/login', 'POST', { role: state.authRole, email, password, domain });
-                if (res && res.token) {
+               if (res && res.token) {
                   safeSetStorage(ENT_TOKEN_KEY, res.token);
+                  document.getElementById('auth-error-msg').classList.add('hidden');
+                  completeLogin(res.user);
                   await syncLiveServerData();
                 }
               } catch (e) {}
