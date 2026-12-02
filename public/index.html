@@ -12,7 +12,6 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/blazeface@0.0.7/dist/blazeface.umd.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -1422,8 +1421,6 @@
       camStream: null,
       camMonitorInterval: null,
       faceModel: null,
-      objectModel: null,
-      objCheckTick: 0,
       mediaRecorder: null,
       recordedChunks: [],
       noFaceStreak: 0,
@@ -2152,18 +2149,7 @@
       return null;
     }
 
-    async function getAiObjectDetector() {
-      if (state.objectModel) return state.objectModel;
-      if (window.cocoSsd && typeof window.cocoSsd.load === 'function') {
-        try {
-          state.objectModel = await window.cocoSsd.load({ base: 'lite_mobilenet_v2' });
-          return state.objectModel;
-        } catch (e) {}
-      }
-      return null;
-    }
-
-    function drawFaceBoxes(videoEl, boxes, isAlert, objectAlerts = []) {
+    function drawFaceBoxes(videoEl, boxes, isAlert) {
       const overlay = document.getElementById('proctor-overlay-canvas');
       if (!overlay || !videoEl || !videoEl.videoWidth) return;
       if (overlay.width !== videoEl.videoWidth || overlay.height !== videoEl.videoHeight) {
@@ -2174,17 +2160,9 @@
       ctx.clearRect(0, 0, overlay.width, overlay.height);
       ctx.lineWidth = 3;
       ctx.strokeStyle = isAlert ? '#EB0028' : '#10B981';
-      boxes.forEach((b) => ctx.strokeRect(b.x, b.y, b.w, b.h));
-
-      // Draw prohibited object boxes (phone, book, extra person)
-      if (objectAlerts && objectAlerts.length) {
-        ctx.strokeStyle = '#EB0028';
-        ctx.lineWidth = 3;
-        objectAlerts.forEach((obj) => {
-          const [x, y, w, h] = obj.bbox;
-          ctx.strokeRect(x, y, w, h);
-        });
-      }
+      boxes.forEach((b) => {
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+      });
     }
 
     async function detectFacesWithBoxes(videoEl) {
@@ -2345,57 +2323,20 @@
               return;
             }
 
-            // 1B. REAL-WORLD AI OBJECT DETECTION (COCO-SSD: Mobile Phone, Book, 2nd Person)
-            // Zero false strikes from normal shoulder/typing movement!
-            let activeObjectAlerts = [];
-            state.objCheckTick = (state.objCheckTick || 0) + 1;
-            if (state.objCheckTick % 2 === 0) {
-              const objModel = await getAiObjectDetector();
-              if (objModel && state.activeExam && video.videoWidth > 0) {
-                try {
-                  const objs = await objModel.detect(video);
-                  const persons = objs.filter((o) => o.class === 'person' && o.score >= 0.58);
-                  const phones = objs.filter((o) => o.class === 'cell phone' && o.score >= 0.52);
-                  const books = objs.filter((o) => o.class === 'book' && o.score >= 0.58);
-
-                  if (persons.length > 1) {
-                    // 2ND PERSON IN ROOM (even sideways/behind!) -> INSTANT AUTO-SUBMIT
-                    drawFaceBoxes(video, [], true, persons);
-                    faceBadge.textContent = `${persons.length} Persons!`;
-                    faceBadge.className = 'absolute top-2 right-2 px-2 py-0.5 rounded-md bg-oneplus-500 text-[10px] font-mono font-bold text-white animate-pulse';
-                    statusLabel.textContent = '2nd Person Detected — Auto-Submitting!';
-                    state.activeExam.violationSnapshot = captureViolationSnapshot(video);
-                    state.activeExam.violations += 1;
-                    state.activeExam.autoSubmitReason = `Auto-submitted immediately: ${persons.length} people detected in camera view`;
-                    state.activeExam.cameraStatus = `Flagged (${persons.length} Persons Detected)`;
-                    state.activeExam.securityLog.push({
-                      time: new Date().toLocaleTimeString(),
-                      event: `CRITICAL (AI Vision): ${persons.length} people detected in room! Snapshot captured & exam auto-submitted immediately.`
-                    });
-                    showToast(`CRITICAL: ${persons.length} people detected! Exam auto-submitted immediately.`, 'danger');
-                    finalizeExam();
-                    checking = false;
-                    return;
-                  }
-
-                  if (phones.length > 0) {
-                    activeObjectAlerts = phones;
-                    faceBadge.textContent = 'PHONE DETECTED!';
-                    faceBadge.className = 'absolute top-2 right-2 px-2 py-0.5 rounded-md bg-oneplus-500 text-[10px] font-mono font-bold text-white animate-pulse';
-                    statusLabel.textContent = 'Mobile Phone Prohibited!';
-                    state.activeExam.violationSnapshot = captureViolationSnapshot(video);
-                    recordViolation('AI Vision: Mobile phone detected in camera frame');
-                  } else if (books.length > 0) {
-                    activeObjectAlerts = books;
-                    faceBadge.textContent = 'BOOK DETECTED!';
-                    faceBadge.className = 'absolute top-2 right-2 px-2 py-0.5 rounded-md bg-oneplus-500 text-[10px] font-mono font-bold text-white animate-pulse';
-                    statusLabel.textContent = 'Book / Notes Prohibited!';
-                    state.activeExam.violationSnapshot = captureViolationSnapshot(video);
-                    recordViolation('AI Vision: Book or unauthorized notes detected');
-                  }
-                } catch (objErr) {}
+            // Frame-diff unusual motion spike detector
+            if (state.prevFrameLuma && state.prevFrameLuma.length === currLuma.length) {
+              let diffSum = 0;
+              for (let j = 0; j < currLuma.length; j++) diffSum += Math.abs(currLuma[j] - state.prevFrameLuma[j]);
+              const avgMotion = diffSum / currLuma.length;
+              if (avgMotion > 42) {
+                statusLabel.textContent = 'Unusual Activity!';
+                faceBadge.textContent = 'Motion Alert';
+                faceBadge.className = 'absolute top-2 right-2 px-2 py-0.5 rounded-md bg-amber-500 text-[10px] font-mono font-bold text-slate-950';
+                state.activeExam.violationSnapshot = captureViolationSnapshot(video);
+                recordViolation('Unusual sudden movement detected in camera frame');
               }
             }
+            state.prevFrameLuma = currLuma;
 
             // 2. Real-time AI Face Count + Out-of-Frame + Head-Turn Detection
             const res = await detectFacesWithBoxes(video);
@@ -2403,7 +2344,7 @@
 
             if (res !== null) {
               const faceCount = res.count;
-              drawFaceBoxes(video, res.boxes, faceCount !== 1 || activeObjectAlerts.length > 0, activeObjectAlerts);
+              drawFaceBoxes(video, res.boxes, faceCount !== 1);
 
               if (faceCount > 1) {
                 // SECOND FACE DETECTED -> CAPTURE SNAPSHOT + INSTANT AUTO-SUBMIT!
@@ -2481,20 +2422,15 @@
           checking = false;
         }, 1200);
       } catch (err) {
-        // Camera permission is COMPULSORY — abort exam & return student to Dashboard
-        if (state.timerInterval) clearInterval(state.timerInterval);
-        detachProctoringListeners();
-        closeTabLockChannel();
-        exitBrowserFullscreen();
-        state.activeExam = null;
-        switchView('dashboard');
-        showToast('Camera permission is compulsory! Allow webcam access to take the exam.', 'danger');
-        showConfirmModal({
-          title: 'Camera Permission Required',
-          body: 'You cannot take this protected exam without allowing camera access. Please click the camera icon in your browser address bar, select Allow, and start the exam again.',
-          okText: 'Got It',
-          hideCancel: true
-        });
+        fallback.classList.remove('hidden');
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-bold';
+        pillText.textContent = 'CAM GUARD';
+        statusLabel.textContent = 'Fallback Guard Active';
+        faceBadge.textContent = 'No Camera';
+        if (state.activeExam) {
+          state.activeExam.cameraStatus = 'Fallback Mode (Camera Restricted)';
+          state.activeExam.securityLog.push({ time: new Date().toLocaleTimeString(), event: 'Webcam permission unavailable — Environment Shield fallback engaged.' });
+        }
       }
     }
 
@@ -3946,7 +3882,7 @@
 
     document.addEventListener('DOMContentLoaded', () => {
       loadInitialState();
-      setTimeout(() => { getAiFaceDetector(); getAiObjectDetector(); }, 800);
+      setTimeout(() => { getAiFaceDetector(); }, 800);
       bindGlobalEvents();
       if (state.currentUser) {
         completeLogin(state.currentUser);
