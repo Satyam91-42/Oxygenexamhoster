@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: oxygen-exam-enterprise
+    runtime: docker
+    plan: free
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: PORTAL_DOMAIN
+        value: lpu.oxygenexam.io
+      - key: ADMIN_NAME
+        value: Satyam Kumar Jha
+      - key: ADMIN_EMAIL
+        value: satyamofficaljhaji@gmail.com
+      - key: ADMIN_PASSWORD
+        value: Admin@2026
+      - key: JWT_SECRET
+        generateValue: true
